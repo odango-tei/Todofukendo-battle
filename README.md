@@ -2,7 +2,11 @@
 
 地名トレカのアプリです。カード詳細の「3D地形を開く」から、同梱の都道府県図鑑を開けます。
 
-## 起動
+## 公開版（GitHub Pages）
+
+`index.html` は、ブラウザー内だけで遊べる静的版です。進行状況は端末のブラウザーに保存されます。現在のGitHub Pages設定は `main` ブランチのルートを公開するため、PRを `main` に取り込むと `https://odango-tei.github.io/Todofukendo-battle/` で公開されます。
+
+## 開発版の起動
 
 ```sh
 npm install
