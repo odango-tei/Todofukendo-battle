@@ -1,0 +1,19 @@
+:root{--bg:#e9eeec;--ink:#1d2b2a;--paper:#fff;--line:#c5cfcc}
+@media(prefers-color-scheme:dark){:root{--bg:#121a1a;--ink:#e6eeec;--paper:#1d2827;--line:#344543;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;padding:16px}
+main{max-width:720px;margin:auto}h1{font-size:20px;margin:0}
+nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}[hidden]{display:none!important}
+button,select,.btn{font:inherit;padding:10px 14px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;cursor:pointer}button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}#stage .one{max-width:320px;margin:auto}
+.card{--c:#8a9491;border:5px solid var(--c);border-radius:12px;background:var(--paper);overflow:hidden;text-align:center;animation:flip .4s ease-out;padding-bottom:6px}
+@keyframes flip{from{transform:rotateY(90deg)}}
+.map{position:relative;aspect-ratio:4/3;overflow:hidden;background:#b8d4e3;color:#1d2b2a;font-size:12px}
+.map img{position:absolute;left:50%;top:50%;width:256px;height:256px;max-width:none}.map img.s{mix-blend-mode:multiply;opacity:.55}
+.name{font-size:clamp(16px,4vw,24px);font-weight:700;margin:8px 4px 0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+.sub,.pop{font-size:12px;opacity:.75;margin:2px 4px}.rank{font-weight:800;color:var(--c);margin:4px}
+.UR{--c:#c9348f;box-shadow:0 0 18px #c9348f}.SSR{--c:#d29a00;box-shadow:0 0 12px #d29a00}.SR{--c:#d4621f}.RRR{--c:#8246c4}.RR{--c:#2f67c9}.R{--c:#178a70}.NR{--c:#4f8f2f}.N{--c:#647a86}
+.pack{display:block;width:200px;height:300px;margin:auto;position:relative;border:0;border-radius:6px;background:linear-gradient(115deg,#1f5c55,#7fb8a4 40%,#e8f2dc 50%,#4f9483 60%,#173f3b);color:#fff;font-size:26px;font-weight:800;text-shadow:0 1px 4px #000}
+.pack:before,.pack:after{content:"";position:absolute;left:0;right:0;height:22px;background:repeating-linear-gradient(90deg,#cfd8d6 0 4px,#8d9a97 4px 8px)}
+.pack:before{top:0;transition:.45s}.pack:after{bottom:0}.pack.open:before{transform:translate(70px,-60px) rotate(25deg);opacity:0}
+footer{font-size:12px;opacity:.75;margin-top:24px;line-height:1.7}
+@media(prefers-reduced-motion:reduce){.card{animation:none}.pack:before{transition:none}}
