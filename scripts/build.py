@@ -1,5 +1,6 @@
-"""人口データを docs/data/ に変換する。優先順: e-Stat API → data/raw/*.csv → data/seed.txt"""
-import csv, io, json, os, re, sys, time, pathlib, urllib.parse, urllib.request
+"""e-Statの町丁・字等境界データから、全町丁の人口と形を docs/data/ に作る。2025年の人口(API/CSV)があれば上書きする。"""
+import csv, io, json, os, re, sys, time, pathlib, shutil, zipfile, unicodedata, urllib.parse, urllib.request
+import shapefile  # pyshp
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs/data"
 MIN = [0, 1000, 5000, 10000, 50000, 100000, 250000, 500000, 1500000]
@@ -92,27 +93,108 @@ def from_csv(files):
             out[pref] = assemble(pref, munis, towns)
     return out, "令和7年国勢調査 小地域集計（CSV）"
 
-def from_seed():
-    out = {}
-    for line in (ROOT / "data/seed.txt").read_text(encoding="utf-8").split():
-        pref, city, pop = line.split(",")
-        out.setdefault(pref, []).append([city, "", int(pop)])
-    return out, "収録見本（一部のみ。滋賀県の町と神奈川県の市区は速報値）"
+def fetch(code, year):
+    local = ROOT / f"data/boundary/{code}.zip"
+    if local.exists(): return local.read_bytes()
+    url = ("https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A00200521%d&code=%s"
+           "&coordSys=1&format=shape&downloadType=5&datum=2000" % (year, code))
+    for i in range(4):
+        try:
+            with urllib.request.urlopen(url, timeout=300) as r: b = r.read()
+            if b[:2] == b"PK": return b
+        except Exception as e: print(code, year, type(e).__name__)
+        time.sleep(3 * (i + 1))
+
+def simplify(pts, tol):
+    keep = {0, len(pts) - 1}; stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (ax, ay), (bx, by) = pts[a], pts[b]; dx, dy = bx - ax, by - ay; L = (dx*dx + dy*dy) ** .5
+        best, k = 0, None
+        for i in range(a + 1, b):
+            x, y = pts[i]
+            d = abs(dy*(x-ax) - dx*(y-ay)) / L if L else ((x-ax)**2 + (y-ay)**2) ** .5
+            if d > best: best, k = d, i
+        if best > tol: keep.add(k); stack += [(a, k), (k, b)]
+    return [[round(pts[i][0], 5), round(pts[i][1], 5)] for i in sorted(keep)]
+
+def rings(shape, tol):
+    ends = list(shape.parts) + [len(shape.points)]
+    out = [simplify(shape.points[a:b], tol) for a, b in zip(ends, ends[1:])]
+    return [r for r in out if len(r) > 3]
+
+def key(city, town):
+    return unicodedata.normalize("NFKC", city + "|" + town).replace("ヶ", "ケ").replace(" ", "")
+
+def dump(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+def build_pref(code, blob, year, newpop):
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    part = lambda ext: io.BytesIO(z.read(next(n for n in z.namelist() if n.lower().endswith(ext))))
+    sf = shapefile.Reader(shp=part(".shp"), shx=part(".shx"), dbf=part(".dbf"), encoding="cp932")
+    towns, pref_rings = {}, []
+    for sr in sf.iterShapeRecords():
+        r = sr.record.as_dict()
+        if int(r.get("HCODE") or 8101) != 8101: continue  # 水面は除外
+        city = (r["CITY_NAME"] or "").strip(); name = (r["S_NAME"] or "").strip() or "（町丁名なし）"
+        cc = str(r["KEY_CODE"])[:5]
+        t = towns.setdefault((cc, city, name), {"pop": 0, "rings": []})
+        t["pop"] += int(r.get("JINKO") or 0)
+        t["rings"] += rings(sr.shape, 0.00005)
+        pref_rings += [q for q in rings(sr.shape, 0.002) if len(q) > 4]
+    cards, shapes, munis = [], {}, {}
+    for i, ((cc, city, name), t) in enumerate(towns.items()):
+        pop, y = t["pop"], year
+        if key(city, name) in newpop: pop, y = newpop[key(city, name)], 2025
+        shapes.setdefault(cc, {})[str(i)] = t["rings"]
+        cards.append([city, name, pop, cc, str(i), y])
+        m = munis.setdefault(city, [0, set(), year]); m[0] += pop; m[1].add(cc)
+    whole = {}
+    for city, m in munis.items():
+        g = re.match(r"^(.+?市).+区$", city)
+        if g:
+            w = whole.setdefault(g[1], [0, set(), year]); w[0] += m[0]; w[1] |= m[1]
+    total = sum(m[0] for m in munis.values())
+    for city, m in {**munis, **whole}.items():
+        pop, y = m[0], m[2]
+        if key(city, "") in newpop: pop, y = newpop[key(city, "")], 2025
+        cards.append([city, "", pop, ",".join(sorted(m[1])), "", y])
+    py = year
+    if key("", "") in newpop: total, py = newpop[key("", "")], 2025
+    cards.append(["", "", total, "", "", py])
+    for cc, v in shapes.items(): dump(OUT / f"shapes/{code}/{cc}.json", v)
+    dump(OUT / f"shapes/{code}/pref.json", pref_rings)
+    dump(OUT / f"{code}.json", cards)
+    return cards, len(towns)
 
 def main():
-    app_id = os.environ.get("ESTAT_APP_ID")
-    files = sorted((ROOT / "data/raw").glob("*.csv"))
-    data, source = from_api(app_id) if app_id else from_csv(files) if files else from_seed()
-    if not data: sys.exit("データが0件です")
-    OUT.mkdir(parents=True, exist_ok=True)
-    index = {"source": source, "prefs": []}
-    for pref, cards in data.items():
-        code = f"{PREFS.index(pref) + 1:02d}"
+    app_id = os.environ.get("ESTAT_APP_ID"); files = sorted((ROOT / "data/raw").glob("*.csv"))
+    new = {}
+    try:
+        if files: new = from_csv(files)[0]
+        elif app_id: new = from_api(app_id)[0]
+    except (Exception, SystemExit) as e: print("2025年の人口は使わず続行:", e)
+    codes = os.environ.get("PREF_CODES", ",".join(f"{i:02d}" for i in range(1, 48))).split(",")
+    year = 2025 if fetch(codes[0], 2025) else 2020
+    shutil.rmtree(OUT, ignore_errors=True)
+    index, n_towns, years = {"prefs": []}, 0, {}
+    for code in codes:
+        pref = PREFS[int(code) - 1]
+        blob = fetch(code, year)
+        if not blob: sys.exit(f"{pref}の境界データを取得できません")
+        newpop = {key(c[0], c[1]): c[2] for c in new.get(pref, [])}
+        cards, n = build_pref(code, blob, year, newpop)
         counts = [0] * 9
-        for c in cards: counts[sum(c[2] >= m for m in MIN) - 1] += 1
-        index["prefs"].append({"code": code, "name": pref, "n": counts})
-        (OUT / f"{code}.json").write_text(json.dumps(cards, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
-    print(source, sum(sum(p["n"]) for p in index["prefs"]), "件")
+        for c in cards:
+            counts[sum(c[2] >= m for m in MIN) - 1] += 1
+            years[c[5]] = years.get(c[5], 0) + 1
+        index["prefs"].append({"code": code, "name": pref, "n": counts}); n_towns += n
+        print(pref, "町丁・字等", n, flush=True)
+    index["towns"] = n_towns
+    index["source"] = "国勢調査（e-Stat）" + "、".join(f"{y}年の人口 {v:,}件" for y, v in sorted(years.items(), reverse=True))
+    dump(OUT / "index.json", index)
+    print("町丁・字等の合計", n_towns, index["source"])
 
 if __name__ == "__main__": main()

@@ -1,9 +1,3 @@
-node_modules/
-.next/
-out/
-dist/
-coverage/
-*.tsbuildinfo
-.env*
-!.env.example
+docs/data/
+__pycache__/
 google_drive/

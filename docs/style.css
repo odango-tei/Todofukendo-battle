@@ -7,8 +7,7 @@ button,select,.btn{font:inherit;padding:10px 14px;border:1px solid var(--line);b
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}#stage .one{max-width:320px;margin:auto}
 .card{--c:#8a9491;border:5px solid var(--c);border-radius:12px;background:var(--paper);overflow:hidden;text-align:center;animation:flip .4s ease-out;padding-bottom:6px}
 @keyframes flip{from{transform:rotateY(90deg)}}
-.map{position:relative;aspect-ratio:4/3;overflow:hidden;background:#b8d4e3;color:#1d2b2a;font-size:12px}
-.map img{position:absolute;left:50%;top:50%;width:256px;height:256px;max-width:none}.map img.s{mix-blend-mode:multiply;opacity:.55}
+.shape{display:block;width:100%;height:auto;aspect-ratio:4/3}
 .name{font-size:clamp(16px,4vw,24px);font-weight:700;margin:8px 4px 0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
 .sub,.pop{font-size:12px;opacity:.75;margin:2px 4px}.rank{font-weight:800;color:var(--c);margin:4px}
 .UR{--c:#c9348f;box-shadow:0 0 18px #c9348f}.SSR{--c:#d29a00;box-shadow:0 0 12px #d29a00}.SR{--c:#d4621f}.RRR{--c:#8246c4}.RR{--c:#2f67c9}.R{--c:#178a70}.NR{--c:#4f8f2f}.N{--c:#647a86}
